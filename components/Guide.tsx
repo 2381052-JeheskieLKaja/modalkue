@@ -7,7 +7,7 @@ const STEPS: { tab: TabId; title: string; desc: string; tip?: string }[] = [
   {
     tab: "bahan",
     title: "Atur bahan baku",
-    desc: "Buka tab Bahan Baku. Catat harga beli, isi kemasan, dan satuan tiap bahan. ModalKue otomatis menghitung harga per gram atau mililiter.",
+    desc: "Buka tab Bahan Baku. Catat harga beli, isi kemasan, dan satuan tiap bahan. ModalKue otomatis menghitung harga per gram, ml, atau pcs.",
     tip: "Contoh: tepung 1 kg Rp 12.000 berarti Rp 12 per gram.",
   },
   {
@@ -52,6 +52,14 @@ export function Guide({
       description="Ikuti lima langkah berikut agar HPP dan margin produk Anda akurat."
       footer={
         <>
+          <a
+            href="/ModalKue-Panduan-Lengkap.pdf"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex h-10 items-center justify-center rounded-full border border-white/70 bg-white/55 px-4 text-[13px] font-medium text-ink shadow-sm transition-colors hover:bg-white/75"
+          >
+            Buka panduan PDF
+          </a>
           <Button variant="ghost" onClick={onClose}>
             Tutup
           </Button>
@@ -106,14 +114,14 @@ export function Guide({
 
         <div className="rounded-2xl border border-white/60 bg-white/40 px-4 py-3 backdrop-blur-xl">
           <p className="text-[11.5px] font-semibold text-ink">
-            Data tersimpan otomatis
+            Penyimpanan cloud &amp; otomatis
           </p>
           <p className="mt-1 text-[12px] leading-5 text-muted">
-            Semua perubahan disimpan di browser ini. Harga bahan disinkronkan
-            otomatis setiap hari—dari API harga pasar jika dikonfigurasi, atau
-            simulasi kecil bila API belum diatur. Anda juga bisa menekan
-            Perbarui sekarang di tab Bahan Baku. Untuk arsip, unduh laporan PDF
-            atau Excel lewat tombol Ekspor laporan di Ringkasan.
+            Masuk dengan akun Google di pojok kanan atas agar seluruh bahan,
+            resep, dan riwayat perhitungan tersimpan permanen di database cloud
+            dan bisa dibuka di perangkat lain. Tanpa masuk pun, data tetap
+            tersimpan di browser ini. Untuk arsip, unduh laporan PDF atau Excel
+            lewat tombol Ekspor laporan di Ringkasan.
           </p>
         </div>
       </div>

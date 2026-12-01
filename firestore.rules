@@ -1,0 +1,385 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global Safety Net (Default Deny)
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ─── Primitive Helpers ─────────────────────────────────────────────────
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function userExists(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId));
+    }
+
+    function userExistsAfter(userId) {
+      return existsAfter(/databases/$(database)/documents/users/$(userId));
+    }
+
+    // ─── Validation Blueprints ─────────────────────────────────────────────
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll(['uid', 'displayName', 'email', 'autoPriceSync', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'autoPriceSync',
+          'lastSyncDate',
+          'lastSyncSource',
+          'lastSyncChanged',
+          'syncedAt',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.uid is string
+        && data.uid == userId
+        && isValidId(data.uid)
+        && data.displayName is string
+        && data.displayName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 200
+        && data.autoPriceSync is bool
+        && (!('lastSyncDate' in data) || (data.lastSyncDate is string && data.lastSyncDate.size() <= 20))
+        && (!('lastSyncSource' in data) || data.lastSyncSource in ['api', 'simulasi'])
+        && (!('lastSyncChanged' in data) || (data.lastSyncChanged is int && data.lastSyncChanged >= 0 && data.lastSyncChanged <= 10000))
+        && (!('syncedAt' in data) || data.syncedAt is timestamp)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidIngredient(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'category',
+          'purchaseQty',
+          'purchaseUnit',
+          'purchasePrice',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'category',
+          'purchaseQty',
+          'purchaseUnit',
+          'purchasePrice',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.category in ['Bahan Utama', 'Kemasan', 'Energi/Operasional']
+        && data.purchaseQty is number
+        && data.purchaseQty > 0
+        && data.purchaseQty <= 10000000
+        && data.purchaseUnit in ['kg', 'gram', 'liter', 'ml', 'pcs', 'tabung', 'menit']
+        && data.purchasePrice is number
+        && data.purchasePrice >= 0
+        && data.purchasePrice <= 1000000000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecipeItem(item) {
+      return item is map
+        && item.keys().hasAll(['id', 'ingredientId', 'qty'])
+        && item.keys().hasOnly(['id', 'ingredientId', 'qty'])
+        && item.id is string
+        && item.id.size() >= 1
+        && item.id.size() <= 128
+        && item.ingredientId is string
+        && item.ingredientId.size() >= 1
+        && item.ingredientId.size() <= 128
+        && item.qty is number
+        && item.qty > 0
+        && item.qty <= 10000000;
+    }
+
+    function isValidRecipe(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'name',
+          'yieldQty',
+          'yieldUnit',
+          'yieldNote',
+          'targetMargin',
+          'sellingPrice',
+          'packagingPerUnit',
+          'energyCost',
+          'items',
+          'prevHpp',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'name',
+          'yieldQty',
+          'yieldUnit',
+          'yieldNote',
+          'targetMargin',
+          'sellingPrice',
+          'packagingPerUnit',
+          'energyCost',
+          'items',
+          'prevHpp',
+          'createdAt',
+          'updatedAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.name is string
+        && data.name.size() >= 1
+        && data.name.size() <= 120
+        && data.yieldQty is number
+        && data.yieldQty > 0
+        && data.yieldQty <= 100000
+        && data.yieldUnit is string
+        && data.yieldUnit.size() >= 1
+        && data.yieldUnit.size() <= 40
+        && data.yieldNote is string
+        && data.yieldNote.size() <= 200
+        && data.targetMargin is number
+        && data.targetMargin >= 1
+        && data.targetMargin <= 95
+        && data.sellingPrice is number
+        && data.sellingPrice >= 0
+        && data.sellingPrice <= 1000000000
+        && data.packagingPerUnit is number
+        && data.packagingPerUnit >= 0
+        && data.packagingPerUnit <= 100000000
+        && data.energyCost is number
+        && data.energyCost >= 0
+        && data.energyCost <= 100000000
+        && (data.prevHpp == null || (data.prevHpp is number && data.prevHpp >= 0 && data.prevHpp <= 1000000000))
+        && data.items is list
+        && data.items.size() >= 1
+        && data.items.size() <= 60
+        && isValidRecipeItem(data.items[0])
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSnapshot(snap) {
+      return snap is map
+        && snap.keys().hasAll(['recipeId', 'recipeName', 'beforeHpp', 'afterHpp', 'beforeMargin', 'afterMargin'])
+        && snap.keys().hasOnly(['recipeId', 'recipeName', 'beforeHpp', 'afterHpp', 'beforeMargin', 'afterMargin'])
+        && snap.recipeId is string
+        && snap.recipeId.size() >= 1
+        && snap.recipeId.size() <= 128
+        && snap.recipeName is string
+        && snap.recipeName.size() >= 1
+        && snap.recipeName.size() <= 120
+        && snap.beforeHpp is number
+        && snap.beforeHpp >= 0
+        && snap.afterHpp is number
+        && snap.afterHpp >= 0
+        && snap.beforeMargin is number
+        && snap.afterMargin is number;
+    }
+
+    function isValidCalculationHistory(data, userId) {
+      return data.keys().hasAll([
+          'ownerId',
+          'source',
+          'summary',
+          'changedIngredients',
+          'affectedRecipes',
+          'snapshots',
+          'createdAt'
+        ])
+        && data.keys().hasOnly([
+          'ownerId',
+          'source',
+          'summary',
+          'changedIngredients',
+          'affectedRecipes',
+          'snapshots',
+          'createdAt'
+        ])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && isValidId(data.ownerId)
+        && data.source in ['manual', 'simulasi', 'api']
+        && data.summary is string
+        && data.summary.size() >= 1
+        && data.summary.size() <= 300
+        && data.changedIngredients is int
+        && data.changedIngredients >= 0
+        && data.changedIngredients <= 10000
+        && data.affectedRecipes is int
+        && data.affectedRecipes >= 0
+        && data.affectedRecipes <= 10000
+        && data.snapshots is list
+        && data.snapshots.size() <= 50
+        && (data.snapshots.size() == 0 || isValidSnapshot(data.snapshots[0]))
+        && data.createdAt is timestamp;
+    }
+
+    // ─── User Profiles (PII Strictly Owner-Only) ──────────────────────────
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerified()
+        && isOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'autoPriceSync', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['autoPriceSync', 'lastSyncDate', 'lastSyncSource', 'lastSyncChanged', 'syncedAt', 'updatedAt']) ||
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'updatedAt'])
+        );
+      allow delete: if false;
+
+      // ─── Master Ingredients Subcollection ──────────────────────────────
+      match /ingredients/{ingredientId} {
+        allow get: if isValidId(userId)
+          && isValidId(ingredientId)
+          && isOwner(userId)
+          && userExists(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(ingredientId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidIngredient(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (userExists(userId) || userExistsAfter(userId));
+        allow update: if isValidId(userId)
+          && isValidId(ingredientId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidIngredient(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['name', 'category', 'purchaseQty', 'purchaseUnit', 'purchasePrice', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['purchasePrice', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId)
+          && isValidId(ingredientId)
+          && isVerified()
+          && isOwner(userId)
+          && userExists(userId);
+      }
+
+      // ─── Recipes Subcollection ─────────────────────────────────────────
+      match /recipes/{recipeId} {
+        allow get: if isValidId(userId)
+          && isValidId(recipeId)
+          && isOwner(userId)
+          && userExists(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(recipeId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidRecipe(incoming(), userId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && (userExists(userId) || userExistsAfter(userId));
+        allow update: if isValidId(userId)
+          && isValidId(recipeId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidRecipe(incoming(), userId)
+          && incoming().ownerId == existing().ownerId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && userExists(userId)
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'yieldQty',
+              'yieldUnit',
+              'yieldNote',
+              'targetMargin',
+              'sellingPrice',
+              'packagingPerUnit',
+              'energyCost',
+              'items',
+              'prevHpp',
+              'updatedAt'
+            ]) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['sellingPrice', 'updatedAt']) ||
+            incoming().diff(existing()).affectedKeys().hasOnly(['prevHpp', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId)
+          && isValidId(recipeId)
+          && isVerified()
+          && isOwner(userId)
+          && userExists(userId);
+      }
+
+      // ─── Calculation & Simulation History Subcollection ────────────────
+      match /calculationHistory/{historyId} {
+        allow get: if isValidId(userId)
+          && isValidId(historyId)
+          && isOwner(userId)
+          && userExists(userId);
+        allow list: if isOwner(userId)
+          && existing().ownerId == request.auth.uid;
+        allow create: if isValidId(userId)
+          && isValidId(historyId)
+          && isVerified()
+          && isOwner(userId)
+          && isValidCalculationHistory(incoming(), userId)
+          && incoming().createdAt == request.time
+          && (userExists(userId) || userExistsAfter(userId));
+        allow update: if false;
+        allow delete: if isValidId(userId)
+          && isValidId(historyId)
+          && isVerified()
+          && isOwner(userId)
+          && userExists(userId);
+      }
+    }
+  }
+}

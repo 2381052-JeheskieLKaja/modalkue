@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { computeRecipe, pricePerBaseOf, baseUnitOf } from "@/lib/calc";
+import { baseUnitOf, computeRecipe, pricePerBaseOf } from "@/lib/calc";
 import {
   formatPercent,
   formatRupiah,
@@ -12,6 +12,7 @@ import type { Ingredient, MarginStatus } from "@/lib/types";
 import {
   Button,
   EmptyState,
+  HelpTip,
   SectionHeading,
   StatusBadge,
   cn,
@@ -79,20 +80,24 @@ export function Simulation() {
   const affectedRecipes = rows.filter(
     (row) => row.after.hppPerUnit - row.before.hppPerUnit > 0.5,
   );
+  const validBaseHppRecipes = affectedRecipes.filter(
+    (row) => row.before.hppPerUnit > 0,
+  );
   const averageHppIncrease =
-    affectedRecipes.length > 0
-      ? affectedRecipes.reduce(
+    validBaseHppRecipes.length > 0
+      ? validBaseHppRecipes.reduce(
           (total, row) =>
             total +
             ((row.after.hppPerUnit - row.before.hppPerUnit) /
               row.before.hppPerUnit) *
               100,
           0,
-        ) / affectedRecipes.length
+        ) / validBaseHppRecipes.length
       : 0;
 
   function setPercent(id: string, value: number) {
-    const clamped = Math.max(0, Math.min(100, value));
+    const safe = Number.isFinite(value) ? value : 0;
+    const clamped = Math.max(0, Math.min(100, Math.round(safe)));
     setIncreases((current) => ({ ...current, [id]: clamped }));
   }
 
@@ -105,6 +110,24 @@ export function Simulation() {
         next[ingredient.id] = 15;
       }
     }
+
+    if (Object.keys(next).length === 0) {
+      const fallback = orderedIngredients.slice(0, 2);
+      if (fallback.length === 0) {
+        notify("Belum ada bahan untuk disimulasikan.", "warning");
+        return;
+      }
+      for (const ing of fallback) {
+        next[ing.id] = 15;
+      }
+      setIncreases(next);
+      notify(
+        `Simulasi +15% diterapkan pada ${fallback.map((i) => i.name).join(" & ")}.`,
+        "default",
+      );
+      return;
+    }
+
     setIncreases(next);
   }
 
@@ -116,7 +139,7 @@ export function Simulation() {
     const result = applyPriceIncreases(increases);
     if (result.changedIngredients === 0) return;
     notify(
-      `Harga ${result.changedIngredients} bahan diperbarui. ${result.affected} resep terdampak.`,
+      `Harga ${result.changedIngredients} bahan diperbarui permanen. ${result.affected} resep terdampak.`,
       "warning",
     );
     setIncreases({});
@@ -127,10 +150,16 @@ export function Simulation() {
       <SectionHeading
         kicker="Mode simulasi"
         title="Bagaimana jika harga naik?"
-        description="Naikkan harga bahan pokok dan lihat dampaknya ke HPP, laba, dan margin setiap resep. Semua nilai dihitung per unit jual. Simulasi tidak mengubah data sampai Anda menerapkannya."
+        description="Geser persentase kenaikan harga bahan untuk melihat dampaknya terhadap HPP, laba, dan status margin setiap kue. Data asli tidak berubah sampai Anda menekan Terapkan ke master."
         actions={
           <>
-            <Button variant="ghost" onClick={reset}>Reset slider</Button>
+            <Button
+              variant="ghost"
+              onClick={reset}
+              disabled={activeIngredients.length === 0}
+            >
+              Reset slider
+            </Button>
             <Button variant="secondary" onClick={applyPreset}>
               Preset telur +20%, mentega +15%
             </Button>
@@ -156,8 +185,12 @@ export function Simulation() {
           {/* Stats bar */}
           <div className="flex flex-col gap-2 border-b border-white/50 bg-white/35 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-                Atur kenaikan harga pasar
+              <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
+                <span>Atur kenaikan harga pasar</span>
+                <HelpTip
+                  label="Cara menggunakan simulasi"
+                  text="Misal harga telur naik 20% menjelang hari raya. Geser slider ke 20% untuk melihat apakah harga jual Anda masih aman atau perlu dinaikkan."
+                />
               </p>
               <p className="mt-0.5 text-[11.5px] text-faint">
                 Persentase dihitung dari harga beli kemasan saat ini.
@@ -165,11 +198,15 @@ export function Simulation() {
             </div>
             <div className="tnum flex flex-wrap items-center gap-x-4 gap-y-1 text-[11.5px] text-muted">
               <span>
-                <span className="font-semibold text-ink">{activeIngredients.length}</span>{" "}
+                <span className="font-semibold text-ink">
+                  {activeIngredients.length}
+                </span>{" "}
                 bahan disesuaikan
               </span>
               <span>
-                <span className="font-semibold text-ink">{affectedRecipes.length}</span>{" "}
+                <span className="font-semibold text-ink">
+                  {affectedRecipes.length}
+                </span>{" "}
                 resep terdampak
               </span>
               {averageHppIncrease > 0 ? (
@@ -183,16 +220,23 @@ export function Simulation() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 divide-y divide-white/40 sm:grid-cols-2 sm:divide-x sm:divide-y-0">
-            {orderedIngredients.map((ingredient) => {
+          <div className="grid grid-cols-1 sm:grid-cols-2">
+            {orderedIngredients.map((ingredient, idx) => {
               const percent = increases[ingredient.id] ?? 0;
               return (
-                <IngredientSlider
+                <div
                   key={ingredient.id}
-                  ingredient={ingredient}
-                  percent={percent}
-                  onChange={(value) => setPercent(ingredient.id, value)}
-                />
+                  className={cn(
+                    "border-b border-white/40",
+                    idx % 2 === 0 ? "sm:border-r" : "",
+                  )}
+                >
+                  <IngredientSlider
+                    ingredient={ingredient}
+                    percent={percent}
+                    onChange={(value) => setPercent(ingredient.id, value)}
+                  />
+                </div>
               );
             })}
           </div>
@@ -212,13 +256,27 @@ export function Simulation() {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-white/50 bg-white/35">
-                  <th className="w-[25%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Produk</th>
-                  <th className="w-[13%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">HPP sebelum</th>
-                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">HPP sesudah</th>
-                  <th className="w-[13%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Laba sebelum</th>
-                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Laba sesudah</th>
-                  <th className="w-[10%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Margin</th>
-                  <th className="w-[9%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Status</th>
+                  <th className="w-[25%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Produk
+                  </th>
+                  <th className="w-[13%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    HPP sebelum
+                  </th>
+                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    HPP sesudah
+                  </th>
+                  <th className="w-[13%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Laba sebelum
+                  </th>
+                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Laba sesudah
+                  </th>
+                  <th className="w-[10%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Margin
+                  </th>
+                  <th className="w-[9%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Status
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -230,7 +288,7 @@ export function Simulation() {
                     <tr
                       key={recipe.id}
                       className={cn(
-                        "border-b border-white/40 last:border-0 transition-colors duration-150",
+                        "border-b border-white/40 transition-colors duration-150 last:border-0",
                         isAffected
                           ? "bg-danger-soft/20 hover:bg-danger-soft/35"
                           : "hover:bg-white/30",
@@ -252,18 +310,39 @@ export function Simulation() {
                         <p className="tnum text-[13px] font-semibold text-ink">
                           {formatRupiah(after.hppPerUnit)}
                         </p>
-                        <p className={cn("tnum mt-0.5 text-[11px]", hppDelta > 0.5 ? "text-danger font-medium" : "text-faint")}>
-                          {hppDelta > 0.5 ? `+${formatRupiah(hppDelta)}` : "tidak berubah"}
+                        <p
+                          className={cn(
+                            "tnum mt-0.5 text-[11px]",
+                            hppDelta > 0.5
+                              ? "font-medium text-danger"
+                              : "text-faint",
+                          )}
+                        >
+                          {hppDelta > 0.5
+                            ? `+${formatRupiah(hppDelta)}`
+                            : "tidak berubah"}
                         </p>
                       </td>
                       <td className="tnum px-3 py-3.5 text-right text-[12.5px] text-muted">
                         {formatRupiah(before.profitPerUnit)}
                       </td>
                       <td className="px-3 py-3.5 text-right">
-                        <p className={cn("tnum text-[13px] font-semibold", after.profitPerUnit < 0 ? "text-danger" : "text-ink")}>
+                        <p
+                          className={cn(
+                            "tnum text-[13px] font-semibold",
+                            after.profitPerUnit < 0 ? "text-danger" : "text-ink",
+                          )}
+                        >
                           {formatRupiah(after.profitPerUnit)}
                         </p>
-                        <p className={cn("tnum mt-0.5 text-[11px]", profitDelta < -0.5 ? "text-danger font-medium" : "text-faint")}>
+                        <p
+                          className={cn(
+                            "tnum mt-0.5 text-[11px]",
+                            profitDelta < -0.5
+                              ? "font-medium text-danger"
+                              : "text-faint",
+                          )}
+                        >
                           {Math.abs(profitDelta) < 0.5
                             ? "tidak berubah"
                             : `${profitDelta < 0 ? "−" : "+"}${formatRupiah(Math.abs(profitDelta))}`}
@@ -313,29 +392,50 @@ export function Simulation() {
 
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-white/40 pt-3">
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">HPP sesudah</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        HPP sesudah
+                      </dt>
                       <dd className="tnum mt-0.5 text-[13px] font-medium text-ink">
                         {formatRupiah(after.hppPerUnit)}
                       </dd>
-                      <dd className={cn("tnum mt-0.5 text-[10.5px]", hppDelta > 0.5 ? "text-danger" : "text-faint")}>
+                      <dd
+                        className={cn(
+                          "tnum mt-0.5 text-[10.5px]",
+                          hppDelta > 0.5 ? "text-danger" : "text-faint",
+                        )}
+                      >
                         {hppDelta > 0.5
                           ? `+${formatRupiah(hppDelta)} dari ${formatRupiah(before.hppPerUnit)}`
                           : "tidak berubah"}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Laba sesudah</dt>
-                      <dd className={cn("tnum mt-0.5 text-[13px] font-medium", after.profitPerUnit < 0 ? "text-danger" : "text-ink")}>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Laba sesudah
+                      </dt>
+                      <dd
+                        className={cn(
+                          "tnum mt-0.5 text-[13px] font-medium",
+                          after.profitPerUnit < 0 ? "text-danger" : "text-ink",
+                        )}
+                      >
                         {formatRupiah(after.profitPerUnit)}
                       </dd>
-                      <dd className={cn("tnum mt-0.5 text-[10.5px]", profitDelta < -0.5 ? "text-danger" : "text-faint")}>
+                      <dd
+                        className={cn(
+                          "tnum mt-0.5 text-[10.5px]",
+                          profitDelta < -0.5 ? "text-danger" : "text-faint",
+                        )}
+                      >
                         {Math.abs(profitDelta) < 0.5
                           ? "tidak berubah"
                           : `${profitDelta < 0 ? "−" : "+"}${formatRupiah(Math.abs(profitDelta))} dari ${formatRupiah(before.profitPerUnit)}`}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Margin sesudah</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Margin sesudah
+                      </dt>
                       <dd className="tnum mt-0.5 text-[13px] font-medium text-ink">
                         {formatPercent(after.margin)}
                       </dd>
@@ -344,7 +444,9 @@ export function Simulation() {
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Status</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Status
+                      </dt>
                       <dd className="mt-1">
                         <StatusBadge status={after.status} />
                         {before.status !== after.status ? (
@@ -364,8 +466,9 @@ export function Simulation() {
 
       <p className="text-[11.5px] leading-5 text-faint">
         Tekan <span className="font-semibold text-ink">Terapkan ke master</span>{" "}
-        untuk menyimpan kenaikan harga bahan dan memicu pembaruan berantai ke
-        seluruh resep. Setelah diterapkan, slider dikembalikan ke 0%.
+        untuk menyimpan kenaikan harga bahan secara permanen dan memicu
+        pembaruan berantai ke seluruh resep. Setelah diterapkan, slider
+        dikembalikan ke 0%.
       </p>
     </div>
   );
@@ -396,7 +499,8 @@ function IngredientSlider({
             {formatRupiahPrecise(current)} / {baseUnit}
             {percent > 0 ? (
               <>
-                {" "}menjadi{" "}
+                {" "}
+                menjadi{" "}
                 <span className="font-semibold text-danger">
                   {formatRupiahPrecise(next)}
                 </span>
@@ -431,14 +535,16 @@ function IngredientSlider({
       />
       {percent > 0 && (
         <div className="mt-1 flex items-center justify-between">
-          <span className="text-[10px] text-faint">+{percent}% dari harga saat ini</span>
+          <span className="text-[10px] text-faint">
+            +{percent}% dari harga saat ini
+          </span>
           <span
             className={cn(
               "tnum text-[10px] font-semibold",
               percent <= 15 ? "text-warn" : "text-danger",
             )}
           >
-            +{formatRupiah(next - current)} / {baseUnit}
+            +{formatRupiahPrecise(next - current)} / {baseUnit}
           </span>
         </div>
       )}

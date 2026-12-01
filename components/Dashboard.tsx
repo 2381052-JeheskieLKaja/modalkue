@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { computeRecipe } from "@/lib/calc";
 import {
   formatPercent,
@@ -8,14 +9,16 @@ import {
 } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { MarginStatus, Recipe, RecipeCost } from "@/lib/types";
+import { RecipeEditor } from "./RecipeEditor";
+import { ReportMenu } from "./ReportMenu";
 import {
   Button,
   EmptyState,
+  HelpTip,
   SectionHeading,
   StatusBadge,
   cn,
 } from "./ui";
-import { ReportMenu } from "./ReportMenu";
 
 const severity: Record<MarginStatus, number> = {
   KRITIS: 0,
@@ -26,11 +29,14 @@ const severity: Record<MarginStatus, number> = {
 export function Dashboard({
   onOpenSimulation,
   onOpenRecipes,
+  onOpenIngredients,
 }: {
   onOpenSimulation: () => void;
   onOpenRecipes: () => void;
+  onOpenIngredients: () => void;
 }) {
-  const { data, applySuggestedPrice, notify } = useApp();
+  const { data, calculationHistory, applySuggestedPrice, notify } = useApp();
+  const [editingRecipe, setEditingRecipe] = useState<Recipe | null>(null);
 
   const rows = data.recipes
     .map((recipe) => ({
@@ -54,7 +60,7 @@ export function Dashboard({
   function handleApply(recipe: Recipe) {
     const price = applySuggestedPrice(recipe.id);
     notify(
-      `Harga jual ${recipe.name} menjadi ${formatRupiah(price)}.`,
+      `Harga jual ${recipe.name} diperbarui menjadi ${formatRupiah(price)}.`,
       "success",
     );
   }
@@ -64,7 +70,7 @@ export function Dashboard({
       <SectionHeading
         kicker="Ringkasan usaha"
         title="Kesehatan margin produk"
-        description="HPP dihitung ulang otomatis dari harga bahan terbaru. Perbarui harga pasar di Master Bahan, lalu sesuaikan harga jual yang tertinggal."
+        description="HPP dihitung otomatis dari harga bahan baku terbaru. Pantau keuntungan tiap produk, lalu sesuaikan harga jual jika bahan naik."
         actions={
           <>
             <ReportMenu />
@@ -83,18 +89,34 @@ export function Dashboard({
         <Metric
           label="Total resep aktif"
           value={String(rows.length).padStart(2, "0")}
-          detail={rows.length === 1 ? "1 produk terdaftar" : `${rows.length} produk terdaftar`}
+          detail={
+            rows.length === 1
+              ? "1 produk terdaftar"
+              : `${rows.length} produk terdaftar · ${data.ingredients.length} bahan`
+          }
         />
         <Metric
           label="Rata-rata margin"
+          tip="Margin adalah persentase keuntungan kotor dari harga jual setelah dipotong modal (HPP). Contoh: harga Rp 20.000 dengan HPP Rp 12.000 berarti untung Rp 8.000 atau margin 40%."
           value={formatPercent(averageMargin)}
-          detail="Margin aktual seluruh resep"
-          tone={averageMargin >= 30 ? "default" : averageMargin >= 15 ? "warn" : "danger"}
+          detail="Persentase untung rata-rata seluruh resep"
+          tone={
+            averageMargin >= 30
+              ? "default"
+              : averageMargin >= 15
+                ? "warn"
+                : "danger"
+          }
         />
         <Metric
           label="Perlu penyesuaian"
+          tip="Jumlah resep yang margin aktualnya lebih kecil dari target margin Anda, atau harga jualnya belum memenuhi modal."
           value={String(needAdjust).padStart(2, "0")}
-          detail={needAdjust === 0 ? "Semua resep di atas target" : "Margin aktual di bawah target"}
+          detail={
+            needAdjust === 0
+              ? "Semua resep memenuhi target untung"
+              : "Margin aktual di bawah target Anda"
+          }
           tone={needAdjust > 0 ? "warn" : "accent"}
         />
       </div>
@@ -108,8 +130,9 @@ export function Dashboard({
             </p>
             <p className="mt-1 text-[13px] leading-5 text-[#7c3a06]">
               <span className="font-semibold">{needAdjust} resep</span> berada di
-              bawah target margin. Harga bahan berubah atau harga jual belum
-              disesuaikan.
+              bawah target margin. Anda bisa menekan{" "}
+              <span className="font-semibold">Terapkan saran</span> di tabel atau
+              menguji dampaknya di Simulasi.
             </p>
           </div>
           <button
@@ -125,11 +148,16 @@ export function Dashboard({
       {rows.length === 0 ? (
         <EmptyState
           title="Belum ada resep"
-          description="Tambahkan resep pertama untuk mulai menghitung HPP dan margin."
+          description="Tambahkan resep pertama untuk mulai menghitung HPP dan margin keuntungan."
           action={
-            <Button variant="primary" onClick={onOpenRecipes}>
-              Tambah resep
-            </Button>
+            <div className="flex flex-wrap justify-center gap-2">
+              <Button variant="secondary" onClick={onOpenIngredients}>
+                Cek bahan baku
+              </Button>
+              <Button variant="primary" onClick={onOpenRecipes}>
+                Tambah resep
+              </Button>
+            </div>
           }
         />
       ) : (
@@ -140,12 +168,28 @@ export function Dashboard({
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b border-white/50 bg-white/35">
-                    <Th className="w-[27%]">Nama kue</Th>
-                    <Th className="w-[21%]">HPP / unit</Th>
+                    <Th className="w-[26%]">Nama kue</Th>
+                    <Th className="w-[20%]">
+                      <span className="inline-flex items-center gap-1">
+                        HPP / unit
+                        <HelpTip
+                          label="Penjelasan HPP per unit"
+                          text="HPP (Harga Pokok Produksi) adalah modal bersih untuk membuat 1 unit produk, termasuk bahan baku, kemasan, dan gas/listrik."
+                        />
+                      </span>
+                    </Th>
                     <Th className="w-[15%] text-right">Harga jual / unit</Th>
-                    <Th className="w-[14%] text-right">Margin aktual</Th>
-                    <Th className="w-[12%]">Status</Th>
-                    <Th className="w-[11%] text-right">Aksi</Th>
+                    <Th className="w-[15%] text-right">
+                      <span className="inline-flex items-center justify-end gap-1">
+                        Margin &amp; laba
+                        <HelpTip
+                          label="Penjelasan Margin dan Laba"
+                          text="Margin = (Harga jual − HPP) ÷ Harga jual × 100%. Laba adalah selisih uang yang Anda terima per unit."
+                        />
+                      </span>
+                    </Th>
+                    <Th className="w-[11%]">Status</Th>
+                    <Th className="w-[13%] text-right">Aksi</Th>
                   </tr>
                 </thead>
                 <tbody>
@@ -156,9 +200,13 @@ export function Dashboard({
                       style={{ animationDelay: `${i * 30}ms` }}
                     >
                       <td className="px-3 py-3.5 align-top">
-                        <p className="text-[13px] font-semibold leading-5 text-ink">
+                        <button
+                          type="button"
+                          onClick={() => setEditingRecipe(recipe)}
+                          className="cursor-pointer text-left text-[13px] font-semibold leading-5 text-ink transition-colors hover:text-accent hover:underline"
+                        >
                           {recipe.name}
-                        </p>
+                        </button>
                         <p className="mt-0.5 text-[11.5px] leading-4 text-faint">
                           {recipe.yieldQty} {recipe.yieldUnit}
                           {recipe.yieldNote ? ` · ${recipe.yieldNote}` : ""}
@@ -182,8 +230,17 @@ export function Dashboard({
                         <p className="tnum text-[13px] font-semibold text-ink">
                           {formatPercent(cost.margin)}
                         </p>
-                        <p className="tnum mt-0.5 text-[11px] text-faint">
-                          target {formatPercent(recipe.targetMargin)}
+                        <p
+                          className={cn(
+                            "tnum mt-0.5 whitespace-nowrap text-[11px]",
+                            cost.profitPerUnit < 0
+                              ? "font-medium text-danger"
+                              : "text-faint",
+                          )}
+                        >
+                          {cost.profitPerUnit >= 0 ? "+" : "−"}
+                          {formatRupiah(Math.abs(cost.profitPerUnit))} · target{" "}
+                          {formatPercent(recipe.targetMargin)}
                         </p>
                         {/* Inline margin bar */}
                         <div className="mt-1.5 h-1 w-full overflow-hidden rounded-full bg-ink/10">
@@ -196,7 +253,9 @@ export function Dashboard({
                                   ? "bg-warn"
                                   : "bg-danger",
                             )}
-                            style={{ width: `${Math.min(100, Math.max(0, cost.margin))}%` }}
+                            style={{
+                              width: `${Math.min(100, Math.max(0, cost.margin))}%`,
+                            }}
                           />
                         </div>
                       </td>
@@ -208,6 +267,7 @@ export function Dashboard({
                           recipe={recipe}
                           cost={cost}
                           onApply={() => handleApply(recipe)}
+                          onEdit={() => setEditingRecipe(recipe)}
                         />
                       </td>
                     </tr>
@@ -222,9 +282,13 @@ export function Dashboard({
                 <article key={recipe.id} className="px-4 py-4">
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <h3 className="text-[13.5px] font-semibold leading-5 text-ink">
+                      <button
+                        type="button"
+                        onClick={() => setEditingRecipe(recipe)}
+                        className="cursor-pointer text-left text-[13.5px] font-semibold leading-5 text-ink hover:text-accent hover:underline"
+                      >
                         {recipe.name}
-                      </h3>
+                      </button>
                       <p className="mt-0.5 text-[11.5px] leading-4 text-faint">
                         {recipe.yieldQty} {recipe.yieldUnit}
                         {recipe.yieldNote ? ` · ${recipe.yieldNote}` : ""}
@@ -238,9 +302,15 @@ export function Dashboard({
                     <div
                       className={cn(
                         "h-full rounded-full transition-all duration-700",
-                        cost.status === "AMAN" ? "bg-accent" : cost.status === "MENIPIS" ? "bg-warn" : "bg-danger",
+                        cost.status === "AMAN"
+                          ? "bg-accent"
+                          : cost.status === "MENIPIS"
+                            ? "bg-warn"
+                            : "bg-danger",
                       )}
-                      style={{ width: `${Math.min(100, Math.max(0, cost.margin))}%` }}
+                      style={{
+                        width: `${Math.min(100, Math.max(0, cost.margin))}%`,
+                      }}
                     />
                   </div>
 
@@ -263,9 +333,9 @@ export function Dashboard({
                       sub={`per ${recipe.yieldUnit}${recipe.yieldQty > 1 ? ` · total ${formatRupiah(cost.revenueBatch)}` : ""}`}
                     />
                     <MobileStat
-                      label="Margin aktual"
+                      label="Margin & laba"
                       value={formatPercent(cost.margin)}
-                      sub={`target ${formatPercent(recipe.targetMargin)}`}
+                      sub={`${cost.profitPerUnit >= 0 ? "+" : "−"}${formatRupiah(Math.abs(cost.profitPerUnit))} · target ${formatPercent(recipe.targetMargin)}`}
                     />
                     <MobileStat
                       label="Saran harga"
@@ -274,45 +344,111 @@ export function Dashboard({
                     />
                   </dl>
 
-                  {cost.margin < recipe.targetMargin ? (
+                  <div className="mt-3 flex gap-2">
                     <Button
-                      variant="primary"
+                      variant="edit"
                       size="sm"
-                      className="mt-3 w-full"
-                      onClick={() => handleApply(recipe)}
+                      onClick={() => setEditingRecipe(recipe)}
                     >
-                      Terapkan harga saran{" "}
-                      <span className="tnum">{formatRupiah(cost.suggestedPrice)}</span>
+                      Ubah resep
                     </Button>
-                  ) : (
-                    <p className="mt-3 text-[11.5px] text-faint">
-                      Harga jual sudah memenuhi target margin.
-                    </p>
-                  )}
+                    {cost.margin < recipe.targetMargin ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        className="flex-1"
+                        onClick={() => handleApply(recipe)}
+                      >
+                        Pakai saran{" "}
+                        <span className="tnum">
+                          {formatRupiah(cost.suggestedPrice)}
+                        </span>
+                      </Button>
+                    ) : null}
+                  </div>
                 </article>
               ))}
             </div>
           </div>
 
           <p className="text-[11.5px] leading-5 text-faint">
-            Status:{" "}
-            <span className="font-medium text-accent">Aman</span> margin ≥ target ·{" "}
-            <span className="font-medium text-warn">Menipis</span> di bawah target tetapi masih positif ·{" "}
-            <span className="font-medium text-danger">Kritis</span> HPP melebihi harga jual.
+            Panduan status:{" "}
+            <span className="font-medium text-accent">Aman</span> untung sesuai
+            target · <span className="font-medium text-warn">Menipis</span>{" "}
+            masih untung tetapi di bawah target (atau di bawah 15%) ·{" "}
+            <span className="font-medium text-danger">Kritis</span> rugi karena
+            HPP lebih besar dari harga jual.
           </p>
         </>
       )}
+
+      {/* Calculation History */}
+      {calculationHistory.length > 0 ? (
+        <section className="glass rounded-3xl p-4 sm:p-5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-muted">
+                Riwayat perubahan HPP
+              </p>
+              <p className="mt-0.5 text-[12px] text-faint">
+                Catatan otomatis saat harga bahan diperbarui atau simulasi diterapkan.
+              </p>
+            </div>
+          </div>
+          <ul className="mt-3 divide-y divide-white/40">
+            {calculationHistory.slice(0, 5).map((entry) => (
+              <li
+                key={entry.id}
+                className="flex flex-col gap-1 py-2.5 sm:flex-row sm:items-center sm:justify-between"
+              >
+                <div className="min-w-0">
+                  <p className="text-[12.5px] font-medium text-ink">
+                    {entry.summary}
+                  </p>
+                  {entry.snapshots.length > 0 ? (
+                    <p className="mt-0.5 text-[11px] text-muted">
+                      {entry.snapshots
+                        .slice(0, 2)
+                        .map(
+                          (s) =>
+                            `${s.recipeName}: ${formatRupiah(s.beforeHpp)} → ${formatRupiah(s.afterHpp)}`,
+                        )
+                        .join(" · ")}
+                      {entry.snapshots.length > 2
+                        ? ` (+${entry.snapshots.length - 2} resep)`
+                        : ""}
+                    </p>
+                  ) : null}
+                </div>
+                <span className="tnum shrink-0 text-[11px] text-faint">
+                  {formatTime(entry.createdAt)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {editingRecipe ? (
+        <RecipeEditor
+          key={editingRecipe.id}
+          recipe={editingRecipe}
+          onClose={() => setEditingRecipe(null)}
+        />
+      ) : null}
     </div>
   );
 }
 
 function Metric({
   label,
+  tip,
   value,
   detail,
   tone = "default",
 }: {
   label: string;
+  tip?: string;
   value: string;
   detail: string;
   tone?: "default" | "accent" | "warn" | "danger";
@@ -327,10 +463,15 @@ function Metric({
           : "text-ink";
   return (
     <div className="glass rounded-3xl px-5 py-5">
-      <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
-        {label}
-      </p>
-      <p className={`tnum mt-2 text-[34px] font-semibold leading-none tracking-[-0.03em] ${valueClass}`}>
+      <div className="flex items-center gap-1.5">
+        <p className="text-[11px] font-semibold uppercase tracking-[0.09em] text-muted">
+          {label}
+        </p>
+        {tip ? <HelpTip label={`Penjelasan ${label}`} text={tip} /> : null}
+      </div>
+      <p
+        className={`tnum mt-2 text-[34px] font-semibold leading-none tracking-[-0.03em] ${valueClass}`}
+      >
         {value}
       </p>
       <p className="mt-2 text-[11.5px] leading-4 text-faint">{detail}</p>
@@ -338,9 +479,17 @@ function Metric({
   );
 }
 
-function Th({ children, className }: { children: React.ReactNode; className?: string }) {
+function Th({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return (
-    <th className={`px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted ${className ?? ""}`}>
+    <th
+      className={`px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted ${className ?? ""}`}
+    >
       {children}
     </th>
   );
@@ -372,7 +521,12 @@ function HppCell({ recipe, cost }: { recipe: Recipe; cost: RecipeCost }) {
       <p className="tnum text-[11px] text-faint">
         Sebelum {formatRupiah(recipe.prevHpp ?? 0)}
       </p>
-      <p className={cn("tnum text-[13px] font-semibold", increased ? "text-danger" : "text-accent")}>
+      <p
+        className={cn(
+          "tnum text-[13px] font-semibold",
+          increased ? "text-danger" : "text-accent",
+        )}
+      >
         Sesudah {formatRupiah(cost.hppPerUnit)}
       </p>
       <p className="mt-0.5 text-[11px] text-faint">
@@ -386,18 +540,28 @@ function PriceAction({
   recipe,
   cost,
   onApply,
+  onEdit,
 }: {
   recipe: Recipe;
   cost: RecipeCost;
   onApply: () => void;
+  onEdit: () => void;
 }) {
-  if (cost.margin >= recipe.targetMargin) {
+  if (cost.margin >= recipe.targetMargin && cost.status === "AMAN") {
     return (
-      <p className="text-[11px] leading-4 text-faint">
-        Sesuai target
-        <br />
-        <span className="tnum">saran {formatRupiah(cost.suggestedPrice)}</span>
-      </p>
+      <div className="flex flex-col items-end gap-1">
+        <Button
+          variant="edit"
+          size="sm"
+          onClick={onEdit}
+          aria-label={`Ubah resep ${recipe.name}`}
+        >
+          Ubah
+        </Button>
+        <span className="tnum text-[10.5px] text-faint">
+          saran {formatRupiah(cost.suggestedPrice)}
+        </span>
+      </div>
     );
   }
 
@@ -408,6 +572,7 @@ function PriceAction({
         size="sm"
         className="whitespace-nowrap"
         onClick={onApply}
+        aria-label={`Terapkan harga saran untuk ${recipe.name}`}
       >
         Terapkan saran
       </Button>
@@ -418,14 +583,24 @@ function PriceAction({
   );
 }
 
-function MobileStat({ label, value, sub }: { label: string; value: string; sub?: string }) {
+function MobileStat({
+  label,
+  value,
+  sub,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+}) {
   return (
     <div>
       <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
         {label}
       </dt>
       <dd className="tnum mt-0.5 text-[13px] font-medium text-ink">{value}</dd>
-      {sub ? <dd className="tnum mt-0.5 text-[10.5px] text-faint">{sub}</dd> : null}
+      {sub ? (
+        <dd className="tnum mt-0.5 text-[10.5px] text-faint">{sub}</dd>
+      ) : null}
     </div>
   );
 }

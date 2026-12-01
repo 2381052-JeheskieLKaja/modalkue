@@ -1,6 +1,7 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { HelpCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { MarginStatus } from "@/lib/types";
 
@@ -61,6 +62,63 @@ export function Button({
   );
 }
 
+/* ─── HelpTip ──────────────────────────────────────────────────────────── */
+
+export function HelpTip({
+  label,
+  text,
+}: {
+  label: string;
+  text: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    function onPointer(event: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    }
+    function onKey(event: KeyboardEvent) {
+      if (event.key === "Escape") setOpen(false);
+    }
+    document.addEventListener("mousedown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <span ref={rootRef} className="relative inline-flex items-center align-middle">
+      <button
+        type="button"
+        onClick={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setOpen((v) => !v);
+        }}
+        aria-label={label}
+        aria-expanded={open}
+        className="inline-flex size-4 cursor-pointer items-center justify-center rounded-full text-faint transition-colors hover:bg-white/60 hover:text-accent focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent"
+      >
+        <HelpCircle className="size-3.5" aria-hidden />
+      </button>
+      {open ? (
+        <span
+          role="tooltip"
+          className="glass-strong absolute bottom-full left-1/2 z-50 mb-2 w-60 -translate-x-1/2 rounded-2xl p-3 text-left text-[11.5px] font-normal leading-4 text-ink shadow-xl"
+        >
+          {text}
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
 /* ─── Status Badge ─────────────────────────────────────────────────────── */
 
 const statusStyles: Record<MarginStatus, string> = {
@@ -93,18 +151,21 @@ export function StatusBadge({ status }: { status: MarginStatus }) {
 export function Field({
   label,
   hint,
+  tip,
   children,
   className,
 }: {
   label: string;
   hint?: React.ReactNode;
+  tip?: string;
   children: React.ReactNode;
   className?: string;
 }) {
   return (
     <label className={cn("block", className)}>
-      <span className="mb-1.5 block text-[11.5px] font-medium text-muted">
-        {label}
+      <span className="mb-1.5 flex items-center gap-1 text-[11.5px] font-medium text-muted">
+        <span>{label}</span>
+        {tip ? <HelpTip label={`Penjelasan ${label}`} text={tip} /> : null}
       </span>
       {children}
       {hint ? (
@@ -190,31 +251,18 @@ export function Modal({
   footer?: React.ReactNode;
   wide?: boolean;
 }) {
-  const [showing, setShowing] = useState(false);
   const [closing, setClosing] = useState(false);
 
   const handleClose = useCallback(() => {
     setClosing(true);
-    setTimeout(() => {
+    window.setTimeout(() => {
       setClosing(false);
-      setShowing(false);
       onClose();
     }, 180);
   }, [onClose]);
 
   useEffect(() => {
-    if (open) {
-      setShowing(true);
-      setClosing(false);
-    } else {
-      // If parent closes without going through handleClose (e.g. programmatic)
-      setShowing(false);
-      setClosing(false);
-    }
-  }, [open]);
-
-  useEffect(() => {
-    if (!showing) return;
+    if (!open) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") handleClose();
     }
@@ -225,9 +273,9 @@ export function Modal({
       document.removeEventListener("keydown", onKeyDown);
       document.body.style.overflow = previousOverflow;
     };
-  }, [showing, handleClose]);
+  }, [open, handleClose]);
 
-  if (!showing) return null;
+  if (!open && !closing) return null;
 
   const content = (
     <div
@@ -248,7 +296,7 @@ export function Modal({
           "glass-strong flex max-h-[92dvh] w-full flex-col overflow-hidden rounded-t-3xl sm:max-h-[86dvh] sm:rounded-3xl",
           wide ? "sm:max-w-3xl" : "sm:max-w-lg",
           closing
-            ? "animate-modal-out sm:animate-modal-out animate-modal-mobile-out"
+            ? "animate-modal-mobile-out sm:animate-modal-out"
             : "animate-modal-mobile-in sm:animate-modal-in",
         )}
       >

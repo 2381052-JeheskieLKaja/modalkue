@@ -1,0 +1,275 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pengguna ModalKue dan preferensi sinkronisasi harga harian.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "UID pengguna Firebase Authentication.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "displayName": {
+          "type": "string",
+          "description": "Nama tampilan pengguna.",
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Alamat email akun pengguna.",
+          "minLength": 3,
+          "maxLength": 200
+        },
+        "autoPriceSync": {
+          "type": "boolean",
+          "description": "Status sinkronisasi harga bahan harian otomatis."
+        },
+        "lastSyncDate": {
+          "type": "string",
+          "description": "Tanggal sinkronisasi terakhir (YYYY-MM-DD).",
+          "maxLength": 20
+        },
+        "lastSyncSource": {
+          "type": "string",
+          "description": "Sumber sinkronisasi harga terakhir.",
+          "enum": ["api", "simulasi"]
+        },
+        "lastSyncChanged": {
+          "type": "integer",
+          "description": "Jumlah bahan yang berubah pada sinkronisasi terakhir."
+        },
+        "syncedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu sinkronisasi terakhir di server."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan profil terakhir."
+        }
+      },
+      "required": ["uid", "displayName", "email", "autoPriceSync", "createdAt", "updatedAt"]
+    },
+    "Ingredient": {
+      "title": "Ingredient",
+      "description": "Data bahan baku, kemasan, dan operasional yang digunakan untuk menghitung HPP.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik bahan baku.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama bahan baku.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "category": {
+          "type": "string",
+          "description": "Kategori bahan baku.",
+          "enum": ["Bahan Utama", "Kemasan", "Energi/Operasional"]
+        },
+        "purchaseQty": {
+          "type": "number",
+          "description": "Jumlah isi kemasan beli."
+        },
+        "purchaseUnit": {
+          "type": "string",
+          "description": "Satuan kemasan beli.",
+          "enum": ["kg", "gram", "liter", "ml", "pcs", "tabung", "menit"]
+        },
+        "purchasePrice": {
+          "type": "number",
+          "description": "Harga beli kemasan dalam Rupiah."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan bahan baku."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan bahan baku terakhir."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "category",
+        "purchaseQty",
+        "purchaseUnit",
+        "purchasePrice",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Recipe": {
+      "title": "Recipe",
+      "description": "Data resep kue, komposisi bahan, biaya produksi, dan target margin.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik resep.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Nama produk atau kue.",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "yieldQty": {
+          "type": "number",
+          "description": "Jumlah unit jual per adonan."
+        },
+        "yieldUnit": {
+          "type": "string",
+          "description": "Satuan unit jual.",
+          "minLength": 1,
+          "maxLength": 40
+        },
+        "yieldNote": {
+          "type": "string",
+          "description": "Catatan tambahan hasil jadi.",
+          "maxLength": 200
+        },
+        "targetMargin": {
+          "type": "number",
+          "description": "Target margin keuntungan dalam persen (1-95)."
+        },
+        "sellingPrice": {
+          "type": "number",
+          "description": "Harga jual per unit dalam Rupiah."
+        },
+        "packagingPerUnit": {
+          "type": "number",
+          "description": "Biaya kemasan per unit jual."
+        },
+        "energyCost": {
+          "type": "number",
+          "description": "Biaya gas dan listrik tambahan per adonan."
+        },
+        "items": {
+          "type": "array",
+          "description": "Daftar komposisi bahan pada satu kali adonan (1-60 item)."
+        },
+        "prevHpp": {
+          "type": "number",
+          "description": "Nilai HPP per unit sebelum pembaruan harga bahan terakhir."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan resep."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan resep terakhir."
+        }
+      },
+      "required": [
+        "ownerId",
+        "name",
+        "yieldQty",
+        "yieldUnit",
+        "yieldNote",
+        "targetMargin",
+        "sellingPrice",
+        "packagingPerUnit",
+        "energyCost",
+        "items",
+        "prevHpp",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CalculationHistory": {
+      "title": "CalculationHistory",
+      "description": "Riwayat hasil perhitungan HPP dan simulasi kenaikan harga yang tersimpan permanen.",
+      "type": "object",
+      "properties": {
+        "ownerId": {
+          "type": "string",
+          "description": "UID pemilik riwayat perhitungan.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "source": {
+          "type": "string",
+          "description": "Sumber pemicu perhitungan ulang.",
+          "enum": ["manual", "simulasi", "api"]
+        },
+        "summary": {
+          "type": "string",
+          "description": "Ringkasan perubahan harga dan dampaknya.",
+          "minLength": 1,
+          "maxLength": 300
+        },
+        "changedIngredients": {
+          "type": "integer",
+          "description": "Jumlah bahan yang berubah harga."
+        },
+        "affectedRecipes": {
+          "type": "integer",
+          "description": "Jumlah resep yang terdampak."
+        },
+        "snapshots": {
+          "type": "array",
+          "description": "Cuplikan HPP dan margin sebelum/sesudah untuk resep terdampak."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu penyimpanan riwayat."
+        }
+      },
+      "required": [
+        "ownerId",
+        "source",
+        "summary",
+        "changedIngredients",
+        "affectedRecipes",
+        "snapshots",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Dokumen profil dan pengaturan akun pengguna ModalKue."
+    },
+    "/users/{userId}/ingredients/{ingredientId}": {
+      "schema": { "$ref": "#/entities/Ingredient" },
+      "description": "Koleksi master bahan baku milik pengguna."
+    },
+    "/users/{userId}/recipes/{recipeId}": {
+      "schema": { "$ref": "#/entities/Recipe" },
+      "description": "Koleksi resep produk dan konfigurasi HPP milik pengguna."
+    },
+    "/users/{userId}/calculationHistory/{historyId}": {
+      "schema": { "$ref": "#/entities/CalculationHistory" },
+      "description": "Riwayat perhitungan HPP dan simulasi kenaikan harga milik pengguna."
+    }
+  }
+}

@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import {
   baseUnitOf,
+  parseInputNumber,
   pricePerBaseOf,
   PURCHASE_UNITS,
   recipesUsingIngredient,
@@ -18,10 +19,12 @@ import {
 import { localDateKey, type PriceSyncState } from "@/lib/prices";
 import { useApp, type IngredientInput } from "@/lib/store";
 import type { Category, Ingredient, Unit } from "@/lib/types";
+import { validateIngredientDraft } from "@/lib/validation";
 import {
   Button,
   EmptyState,
   Field,
+  HelpTip,
   Modal,
   SectionHeading,
   cn,
@@ -103,6 +106,14 @@ export function Ingredients() {
     return map;
   }, [data.ingredients, data.recipes]);
 
+  const deleteUsedIn = useMemo(
+    () =>
+      deleteTarget
+        ? recipesUsingIngredient(data.recipes, deleteTarget.id)
+        : [],
+    [data.recipes, deleteTarget],
+  );
+
   function openAdd() {
     setEditing(null);
     setDraft(emptyDraft);
@@ -125,35 +136,20 @@ export function Ingredients() {
 
   function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const qty = Number(draft.purchaseQty.replace(",", "."));
-    const price = Number(draft.purchasePrice.replace(",", "."));
-    const nextErrors: Record<string, string> = {};
-    if (!draft.name.trim()) nextErrors.name = "Nama bahan wajib diisi.";
-    if (!Number.isFinite(qty) || qty <= 0) {
-      nextErrors.purchaseQty = "Jumlah beli harus lebih dari 0.";
-    }
-    if (!Number.isFinite(price) || price < 0) {
-      nextErrors.purchasePrice = "Harga beli tidak boleh negatif.";
-    }
-    if (Object.keys(nextErrors).length > 0) {
-      setErrors(nextErrors);
+    const validated = validateIngredientDraft(draft);
+    if (!validated.ok) {
+      setErrors(validated.errors);
       return;
     }
 
-    const input: IngredientInput = {
-      name: draft.name.trim(),
-      category: draft.category,
-      purchaseQty: qty,
-      purchaseUnit: draft.purchaseUnit,
-      purchasePrice: price,
-    };
+    const input: IngredientInput = validated.value;
     const result = updateIngredient(input, editing?.id);
 
     if (!editing) {
       notify(`Bahan ${input.name} ditambahkan.`, "success");
     } else if (result.priceChanged && result.affected > 0) {
       notify(
-        `Harga ${input.name} diperbarui. ${result.affected} resep terdampak.`,
+        `Harga ${input.name} diperbarui. ${result.affected} resep otomatis dihitung ulang.`,
         "warning",
       );
     } else if (result.priceChanged) {
@@ -176,9 +172,9 @@ export function Ingredients() {
     setDeleteTarget(null);
   }
 
-  // Preview konversi — menggunakan unitFactorOf dari calc.ts (bukan duplikasi)
-  const previewQty = Number(draft.purchaseQty.replace(",", ".")) || 0;
-  const previewPrice = Number(draft.purchasePrice.replace(",", ".")) || 0;
+  // Preview konversi
+  const previewQty = Math.max(0, parseInputNumber(draft.purchaseQty));
+  const previewPrice = Math.max(0, parseInputNumber(draft.purchasePrice));
   const previewBaseQty = previewQty * unitFactorOf(draft.purchaseUnit);
   const previewPerBase = previewBaseQty > 0 ? previewPrice / previewBaseQty : 0;
   const previewUnit = baseUnitOf(draft.purchaseUnit);
@@ -188,7 +184,7 @@ export function Ingredients() {
       <SectionHeading
         kicker="Inventaris harga pasar"
         title="Master bahan baku"
-        description="Catat harga kemasan yang Anda beli. Sistem mengonversi ke satuan dasar terkecil dan menghitung ulang semua resep yang memakai bahan ini."
+        description="Catat harga kemasan yang Anda beli di pasar atau toko bahan. Sistem mengonversi otomatis ke satuan dasar (gram, ml, atau pcs) dan memperbarui semua resep terkait."
         actions={
           <Button variant="primary" onClick={openAdd}>
             Tambah bahan
@@ -215,32 +211,50 @@ export function Ingredients() {
           aria-label="Cari bahan"
         />
         <div className="-mx-1 flex items-center gap-1.5 overflow-x-auto px-1 pb-0.5">
-          {(["Semua", ...CATEGORIES] as Array<Category | "Semua">).map((item) => (
-            <button
-              key={item}
-              type="button"
-              onClick={() => setCategory(item)}
-              className={cn(
-                "cursor-pointer h-8 whitespace-nowrap rounded-full border px-3 text-[12px] font-medium transition-all duration-200 active:scale-[0.97]",
-                category === item
-                  ? "border-accent bg-accent text-white shadow-lg shadow-accent/20"
-                  : "border-white/60 bg-white/45 text-muted backdrop-blur-xl hover:border-white/90 hover:bg-white/65 hover:text-ink",
-              )}
-            >
-              {item}
-            </button>
-          ))}
+          {(["Semua", ...CATEGORIES] as Array<Category | "Semua">).map(
+            (item) => (
+              <button
+                key={item}
+                type="button"
+                onClick={() => setCategory(item)}
+                className={cn(
+                  "h-8 cursor-pointer whitespace-nowrap rounded-full border px-3 text-[12px] font-medium transition-all duration-200 active:scale-[0.97]",
+                  category === item
+                    ? "border-accent bg-accent text-white shadow-lg shadow-accent/20"
+                    : "border-white/60 bg-white/45 text-muted backdrop-blur-xl hover:border-white/90 hover:bg-white/65 hover:text-ink",
+                )}
+              >
+                {item}
+              </button>
+            ),
+          )}
         </div>
       </div>
 
       {filtered.length === 0 ? (
         <EmptyState
           title="Bahan tidak ditemukan"
-          description="Ubah kata kunci atau tambahkan bahan baru ke master."
+          description={
+            query || category !== "Semua"
+              ? "Tidak ada bahan yang cocok dengan pencarian atau kategori saat ini."
+              : "Tambahkan bahan baku pertama Anda ke master."
+          }
           action={
-            <Button variant="primary" onClick={openAdd}>
-              Tambah bahan
-            </Button>
+            query || category !== "Semua" ? (
+              <Button
+                variant="secondary"
+                onClick={() => {
+                  setQuery("");
+                  setCategory("Semua");
+                }}
+              >
+                Tampilkan semua bahan
+              </Button>
+            ) : (
+              <Button variant="primary" onClick={openAdd}>
+                Tambah bahan
+              </Button>
+            )
           }
         />
       ) : (
@@ -250,12 +264,30 @@ export function Ingredients() {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr className="border-b border-white/50 bg-white/35">
-                  <th className="w-[30%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Bahan</th>
-                  <th className="w-[15%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Kemasan beli</th>
-                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Harga beli</th>
-                  <th className="w-[17%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Harga / satuan dasar</th>
-                  <th className="w-[12%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Dipakai</th>
-                  <th className="w-[11%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">Aksi</th>
+                  <th className="w-[30%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Bahan
+                  </th>
+                  <th className="w-[15%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Kemasan beli
+                  </th>
+                  <th className="w-[15%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Harga beli
+                  </th>
+                  <th className="w-[17%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    <span className="inline-flex items-center justify-end gap-1">
+                      Harga / satuan dasar
+                      <HelpTip
+                        label="Penjelasan harga per satuan dasar"
+                        text="Harga kemasan dibagi jumlah isi terkecil (misal 1 kg = 1.000 gram). Nilai inilah yang dikalikan dengan takaran di resep."
+                      />
+                    </span>
+                  </th>
+                  <th className="w-[12%] px-3 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Dipakai
+                  </th>
+                  <th className="w-[11%] px-3 py-2.5 text-right text-[10.5px] font-semibold uppercase tracking-[0.08em] text-muted">
+                    Aksi
+                  </th>
                 </tr>
               </thead>
               <tbody>
@@ -265,7 +297,7 @@ export function Ingredients() {
                   return (
                     <tr
                       key={ingredient.id}
-                      className="border-b border-white/40 last:border-0 transition-colors duration-150 hover:bg-white/30"
+                      className="border-b border-white/40 transition-colors duration-150 last:border-0 hover:bg-white/30"
                     >
                       <td className="px-3 py-3.5 align-top">
                         <p className="text-[13px] font-semibold leading-5 text-ink">
@@ -276,7 +308,8 @@ export function Ingredients() {
                         </p>
                       </td>
                       <td className="tnum px-3 py-3.5 text-[12.5px] text-muted">
-                        {formatNumber(ingredient.purchaseQty)} {ingredient.purchaseUnit}
+                        {formatNumber(ingredient.purchaseQty)}{" "}
+                        {ingredient.purchaseUnit}
                       </td>
                       <td className="tnum px-3 py-3.5 text-right text-[12.5px] text-ink">
                         {formatRupiah(ingredient.purchasePrice)}
@@ -284,7 +317,10 @@ export function Ingredients() {
                       <td className="px-3 py-3.5 text-right">
                         <p className="tnum text-[13px] font-semibold text-accent">
                           {formatRupiahPrecise(perBase)}
-                          <span className="font-normal text-muted"> / {baseUnit}</span>
+                          <span className="font-normal text-muted">
+                            {" "}
+                            / {baseUnit}
+                          </span>
                         </p>
                         <p className="tnum mt-0.5 text-[10.5px] text-faint">
                           {formatTime(ingredient.updatedAt)}
@@ -295,10 +331,20 @@ export function Ingredients() {
                       </td>
                       <td className="px-3 py-3.5">
                         <div className="flex justify-end gap-1">
-                          <Button variant="edit" size="sm" onClick={() => openEdit(ingredient)}>
+                          <Button
+                            variant="edit"
+                            size="sm"
+                            onClick={() => openEdit(ingredient)}
+                            aria-label={`Ubah bahan ${ingredient.name}`}
+                          >
                             Ubah
                           </Button>
-                          <Button variant="dangerSolid" size="sm" onClick={() => setDeleteTarget(ingredient)}>
+                          <Button
+                            variant="dangerSolid"
+                            size="sm"
+                            onClick={() => setDeleteTarget(ingredient)}
+                            aria-label={`Hapus bahan ${ingredient.name}`}
+                          >
                             Hapus
                           </Button>
                         </div>
@@ -326,35 +372,46 @@ export function Ingredients() {
                         {ingredient.category}
                       </p>
                     </div>
-                    <div className="text-right shrink-0">
+                    <div className="shrink-0 text-right">
                       <p className="tnum text-[13px] font-semibold text-accent">
                         {formatRupiahPrecise(perBase)}
                       </p>
-                      <p className="text-[10.5px] font-normal text-muted">/ {baseUnit}</p>
+                      <p className="text-[10.5px] font-normal text-muted">
+                        / {baseUnit}
+                      </p>
                     </div>
                   </div>
 
                   <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2 border-t border-white/40 pt-3">
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Kemasan beli</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Kemasan beli
+                      </dt>
                       <dd className="tnum mt-0.5 text-[12.5px] text-ink">
-                        {formatNumber(ingredient.purchaseQty)} {ingredient.purchaseUnit}
+                        {formatNumber(ingredient.purchaseQty)}{" "}
+                        {ingredient.purchaseUnit}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Harga beli</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Harga beli
+                      </dt>
                       <dd className="tnum mt-0.5 text-[12.5px] text-ink">
                         {formatRupiah(ingredient.purchasePrice)}
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Dipakai</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Dipakai
+                      </dt>
                       <dd className="tnum mt-0.5 text-[12.5px] text-ink">
                         {usage.get(ingredient.id) ?? 0} resep
                       </dd>
                     </div>
                     <div>
-                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">Diperbarui</dt>
+                      <dt className="text-[10.5px] font-semibold uppercase tracking-[0.07em] text-muted">
+                        Diperbarui
+                      </dt>
                       <dd className="mt-0.5 text-[11px] text-muted">
                         {formatTime(ingredient.updatedAt)}
                       </dd>
@@ -362,10 +419,21 @@ export function Ingredients() {
                   </dl>
 
                   <div className="mt-3 flex gap-2">
-                    <Button variant="edit" size="sm" className="flex-1" onClick={() => openEdit(ingredient)}>
+                    <Button
+                      variant="edit"
+                      size="sm"
+                      className="flex-1"
+                      onClick={() => openEdit(ingredient)}
+                      aria-label={`Perbarui harga ${ingredient.name}`}
+                    >
                       Perbarui harga
                     </Button>
-                    <Button variant="dangerSolid" size="sm" onClick={() => setDeleteTarget(ingredient)}>
+                    <Button
+                      variant="dangerSolid"
+                      size="sm"
+                      onClick={() => setDeleteTarget(ingredient)}
+                      aria-label={`Hapus bahan ${ingredient.name}`}
+                    >
                       Hapus
                     </Button>
                   </div>
@@ -383,19 +451,21 @@ export function Ingredients() {
         title={editing ? "Perbarui bahan" : "Tambah bahan"}
         description={
           editing
-            ? "Ubah harga beli saat belanja mingguan. Semua resep terkait dihitung ulang."
+            ? "Ubah harga beli saat belanja mingguan. Semua resep terkait otomatis dihitung ulang."
             : "Masukkan data kemasan yang biasa Anda beli di pasar atau toko bahan."
         }
         footer={
           <>
-            <Button variant="ghost" onClick={closeEditor}>Batal</Button>
+            <Button variant="ghost" onClick={closeEditor}>
+              Batal
+            </Button>
             <Button variant="primary" type="submit" form="ingredient-form">
               {editing ? "Simpan perubahan" : "Tambah bahan"}
             </Button>
           </>
         }
       >
-        <form id="ingredient-form" onSubmit={handleSubmit} className="space-y-4">
+        <form id="ingredient-form" noValidate onSubmit={handleSubmit} className="space-y-4">
           <Field label="Nama bahan">
             <input
               className="field"
@@ -407,11 +477,16 @@ export function Ingredients() {
               autoFocus
             />
             {errors.name ? (
-              <span className="mt-1 block text-[11.5px] text-danger">{errors.name}</span>
+              <span className="mt-1 block text-[11.5px] text-danger">
+                {errors.name}
+              </span>
             ) : null}
           </Field>
 
-          <Field label="Kategori">
+          <Field
+            label="Kategori"
+            tip="Gunakan Bahan Utama untuk bahan adonan, Kemasan untuk dus/mika, dan Energi/Operasional untuk gas atau listrik."
+          >
             <select
               className="field"
               value={draft.category}
@@ -431,7 +506,10 @@ export function Ingredients() {
           </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <Field label="Jumlah beli">
+            <Field
+              label="Jumlah beli"
+              hint="Misal: 1 untuk 1 kg, atau 250 untuk kemasan 250 gr."
+            >
               <input
                 className="field tnum"
                 type="number"
@@ -448,7 +526,9 @@ export function Ingredients() {
                 placeholder="1000"
               />
               {errors.purchaseQty ? (
-                <span className="mt-1 block text-[11.5px] text-danger">{errors.purchaseQty}</span>
+                <span className="mt-1 block text-[11.5px] text-danger">
+                  {errors.purchaseQty}
+                </span>
               ) : null}
             </Field>
             <Field label="Satuan beli">
@@ -463,7 +543,9 @@ export function Ingredients() {
                 }
               >
                 {PURCHASE_UNITS.map((unit) => (
-                  <option key={unit} value={unit}>{unit}</option>
+                  <option key={unit} value={unit}>
+                    {unit}
+                  </option>
                 ))}
               </select>
             </Field>
@@ -491,7 +573,9 @@ export function Ingredients() {
               />
             </div>
             {errors.purchasePrice ? (
-              <span className="mt-1 block text-[11.5px] text-danger">{errors.purchasePrice}</span>
+              <span className="mt-1 block text-[11.5px] text-danger">
+                {errors.purchasePrice}
+              </span>
             ) : null}
           </Field>
 
@@ -502,17 +586,26 @@ export function Ingredients() {
             </p>
             <p className="tnum mt-2 text-[20px] font-semibold text-accent">
               {formatRupiahPrecise(previewPerBase)}
-              <span className="text-[13px] font-normal text-accent/60"> / {previewUnit}</span>
+              <span className="text-[13px] font-normal text-accent/60">
+                {" "}
+                / {previewUnit}
+              </span>
             </p>
             <p className="tnum mt-1.5 text-[11.5px] leading-4 text-accent/70">
               {formatNumber(previewQty)} {draft.purchaseUnit} ={" "}
               {formatNumber(previewBaseQty)} {previewUnit}
               {editing ? (
                 <>
-                  {" "}· dipakai di{" "}
-                  {recipesUsingIngredient(data.recipes, editing.id).length} resep
+                  {" "}
+                  · dipakai di{" "}
+                  {recipesUsingIngredient(data.recipes, editing.id).length}{" "}
+                  resep
                 </>
               ) : null}
+            </p>
+            <p className="mt-1.5 text-[11px] leading-4 text-accent/75">
+              Saat dipakai di resep, takaran {previewUnit} otomatis dikalikan
+              harga satuan dasar ini.
             </p>
           </div>
         </form>
@@ -530,15 +623,39 @@ export function Ingredients() {
         }
         footer={
           <>
-            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>Batal</Button>
-            <Button variant="danger" onClick={confirmDelete}>Hapus bahan</Button>
+            <Button variant="ghost" onClick={() => setDeleteTarget(null)}>
+              Batal
+            </Button>
+            {deleteUsedIn.length === 0 ? (
+              <Button variant="danger" onClick={confirmDelete}>
+                Hapus bahan
+              </Button>
+            ) : null}
           </>
         }
       >
-        <p className="text-[13px] leading-5 text-muted">
-          Bahan yang masih dipakai resep tidak bisa dihapus. Hapus dulu dari
-          komposisi resep terkait agar riwayat HPP tetap konsisten.
-        </p>
+        {deleteUsedIn.length > 0 ? (
+          <div className="rounded-2xl border border-warn/25 bg-warn-soft/80 px-4 py-3.5">
+            <p className="text-[13px] font-semibold text-[#7c3a06]">
+              Bahan tidak dapat dihapus dulu
+            </p>
+            <p className="mt-1 text-[12.5px] leading-5 text-[#7c3a06]/85">
+              Bahan ini masih digunakan di {deleteUsedIn.length} resep berikut.
+              Hapus bahan dari komposisi resep terkait terlebih dahulu agar
+              perhitungan HPP tetap akurat:
+            </p>
+            <ul className="mt-2 list-disc space-y-0.5 pl-5 text-[12px] font-medium text-[#7c3a06]">
+              {deleteUsedIn.map((rec) => (
+                <li key={rec.id}>{rec.name}</li>
+              ))}
+            </ul>
+          </div>
+        ) : (
+          <p className="text-[13px] leading-5 text-muted">
+            Bahan ini belum digunakan oleh resep mana pun, sehingga aman untuk
+            dihapus secara permanen.
+          </p>
+        )}
       </Modal>
     </div>
   );

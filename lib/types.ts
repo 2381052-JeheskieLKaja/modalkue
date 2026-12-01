@@ -13,6 +13,7 @@ export interface Ingredient {
   purchaseQty: number;
   purchaseUnit: Unit;
   purchasePrice: number;
+  createdAt?: string;
   updatedAt: string;
 }
 
@@ -36,6 +37,25 @@ export interface Recipe {
   prevHpp: number | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface CalculationSnapshot {
+  recipeId: string;
+  recipeName: string;
+  beforeHpp: number;
+  afterHpp: number;
+  beforeMargin: number;
+  afterMargin: number;
+}
+
+export interface CalculationHistoryEntry {
+  id: string;
+  source: "manual" | "simulasi" | "api";
+  summary: string;
+  changedIngredients: number;
+  affectedRecipes: number;
+  snapshots: CalculationSnapshot[];
+  createdAt: string;
 }
 
 export interface AppData {

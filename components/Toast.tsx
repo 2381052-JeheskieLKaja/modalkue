@@ -33,19 +33,14 @@ const TOAST_DURATION = 5000;
 
 export function Toast() {
   const { toast, dismissToast } = useApp();
-  const [exiting, setExiting] = useState(false);
-
-  // Reset exiting state when a new toast arrives
-  useEffect(() => {
-    if (!toast) return;
-    setExiting(false);
-  }, [toast?.id]);
+  const [exitingId, setExitingId] = useState<number | null>(null);
 
   // Auto-dismiss with exit animation
   useEffect(() => {
     if (!toast) return;
+    const currentId = toast.id;
     const exitTimer = window.setTimeout(() => {
-      setExiting(true);
+      setExitingId(currentId);
     }, TOAST_DURATION);
     const removeTimer = window.setTimeout(() => {
       dismissToast();
@@ -58,20 +53,23 @@ export function Toast() {
 
   if (!toast) return null;
 
+  const exiting = exitingId === toast.id;
   const style = toneStyles[toast.tone] ?? toneStyles.default;
 
   function handleDismiss() {
-    setExiting(true);
-    setTimeout(dismissToast, 220);
+    if (!toast) return;
+    setExitingId(toast.id);
+    window.setTimeout(dismissToast, 220);
   }
 
   return (
     <div
-      className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 sm:bottom-6"
+      className="pointer-events-none fixed inset-x-0 bottom-24 z-[60] flex justify-center px-4 md:bottom-6"
       role="status"
       aria-live="polite"
     >
       <div
+        key={toast.id}
         className={`glass-dark pointer-events-auto w-full max-w-sm overflow-hidden rounded-2xl shadow-2xl ${exiting ? "animate-toast-out" : "animate-toast-in"}`}
       >
         {/* Countdown bar */}

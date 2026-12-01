@@ -500,7 +500,7 @@ export async function downloadReportPdf(data: AppData) {
     doc.setFont("helvetica", "normal");
     doc.setFontSize(8);
     doc.setTextColor(...MUTED);
-    doc.text("ModalKue - laporan data lokal pengguna", margin, pageHeight - 8);
+    doc.text("ModalKue - laporan HPP & manajemen resep", margin, pageHeight - 8);
     doc.text(
       `Halaman ${page} dari ${pageCount}`,
       pageWidth - margin,

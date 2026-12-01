@@ -61,6 +61,11 @@ export function ReportMenu() {
   const run = useCallback(
     async (format: ReportFormat) => {
       if (busy) return;
+      if (data.recipes.length === 0 && data.ingredients.length === 0) {
+        setOpen(false);
+        notify("Belum ada data bahan atau resep untuk diekspor.", "warning");
+        return;
+      }
       setBusy(format);
       setOpen(false);
       try {
@@ -154,7 +159,7 @@ export function ReportMenu() {
             </button>
           ))}
           <p className="border-t border-[#ebe7de] px-3 pb-1.5 pt-2 text-[10.5px] leading-4 text-faint">
-            Data diproses di perangkat ini dan tidak dikirim ke server.
+            File laporan dibuat langsung dari data aktif Anda.
           </p>
         </div>
       ) : null}
