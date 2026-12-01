@@ -204,9 +204,9 @@ export function Header({
                   }}
                   className="group flex w-full cursor-pointer items-center gap-3 rounded-2xl px-2.5 py-2.5 text-left text-ink transition-colors duration-150 hover:bg-white/55"
                 >
-                  <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-white/60 bg-white/50 text-accent transition-colors group-hover:bg-white/70">
+                  {/* <span className="grid size-8 shrink-0 place-items-center rounded-xl border border-white/60 bg-white/50 text-accent transition-colors group-hover:bg-white/70">
                     <HelpIcon className="size-4" />
-                  </span>
+                  </span> */}
                   <span className="min-w-0 flex-1">
                     <span className="block text-[13px] font-semibold leading-tight">
                       Panduan penggunaan
